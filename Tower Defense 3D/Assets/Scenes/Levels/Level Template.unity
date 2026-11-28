@@ -167,13 +167,13 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 5503784240439269518, guid: 1f2b41b2942234fa7a5d3b85c0b80723, type: 3}
+      propertyPath: PlayerBPrefab
+      value: 
+      objectReference: {fileID: 3835713141094463329, guid: fc956a377c8ce48e8908a6cf5a714bba, type: 3}
     - target: {fileID: 8448032287844226840, guid: 1f2b41b2942234fa7a5d3b85c0b80723, type: 3}
       propertyPath: m_Name
       value: Level Rig
-      objectReference: {fileID: 0}
-    - target: {fileID: 8752786105098011653, guid: 1f2b41b2942234fa7a5d3b85c0b80723, type: 3}
-      propertyPath: GlobalObjectIdHash
-      value: 3943085478
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []

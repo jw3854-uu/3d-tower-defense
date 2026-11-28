@@ -9,8 +9,8 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 6849644945919366550}
-  - component: {fileID: 6272027837329320609}
   - component: {fileID: 5213248482982162215}
+  - component: {fileID: 2048379918830485328}
   m_Layer: 0
   m_Name: Launcher
   m_TagString: Untagged
@@ -26,7 +26,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 5630287189691352066}
   serializedVersion: 2
-  m_LocalRotation: {x: 4.440892e-16, y: -0, z: -0, w: 1}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: -1.71, y: 1.3, z: -9.57}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 1
@@ -34,32 +34,6 @@ Transform:
   - {fileID: 5570380692390313732}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &6272027837329320609
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5630287189691352066}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
-  GlobalObjectIdHash: 3848339051
-  InScenePlacedSourceGlobalObjectIdHash: 0
-  DeferredDespawnTick: 0
-  Ownership: 1
-  AlwaysReplicateAsRoot: 0
-  SynchronizeTransform: 1
-  <InScenePlaced>k__BackingField: 0
-  ActiveSceneSynchronization: 0
-  SceneMigrationSynchronization: 0
-  SpawnWithObservers: 1
-  DontDestroyWithOwner: 0
-  AutoObjectParentSync: 1
-  SyncOwnerTransformWhenParented: 1
-  AllowOwnerToParent: 0
 --- !u!114 &5213248482982162215
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -72,13 +46,28 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 99fb80c814d9b4baaae5f2aa88c9b07d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LaunchManager
-  ShowTopMostFoldoutHeaderGroup: 1
-  playerA: {fileID: 0}
-  playerB: {fileID: 0}
-  pitchMinHz: 100
-  pitchMaxHz: 400
+  slotMachine: {fileID: 2048379918830485328}
+  aimStep: 5
+  maxYawDegrees: 90
   maxElevationDegrees: 60
+  autoLaunchDelay: 5
   launchSpeed: 15
+--- !u!114 &2048379918830485328
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5630287189691352066}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 513eb016cd7d4bad924b441bd76a1bd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SlotMachine
+  spinDuration: 0
+  toyList:
+  - toy: {fileID: 11400000, guid: 50dce560dfbf945b7a4f165aefddf21d, type: 2}
+    probability: 100
 --- !u!1001 &5388362097910552815
 PrefabInstance:
   m_ObjectHideFlags: 0

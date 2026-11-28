@@ -1,32 +1,19 @@
 using UnityEngine;
-using Unity.Netcode;
 
-public class Toy : NetworkBehaviour
+public class Toy : MonoBehaviour
 {
-    [Header("Stats")]
-    [SerializeField] float damage = 20f;
-    [SerializeField] float attacksPerSecond = 1f;
-    [SerializeField] float attackRange = 3f;    // world units; 1 unit = 1 tile
-    [SerializeField] int price = 50;
-
+    ToyScriptableObject _data;
     float _cooldown;
 
-    // Server-writable — set true once ToyManager confirms a valid landing spot.
-    // Everyone can read it in case UI ever wants to react (e.g. show/hide a range ring).
-    NetworkVariable<bool> _active = new NetworkVariable<bool>(
-        false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+    bool _active;
 
-    // Called by ToyManager once the toy has successfully landed on a valid tile
-    public void Activate()
-    {
-        _active.Value = true;
-        Debug.Log($"[Toy] {gameObject.name} activated.");
-    }
+    public void Initialize(ToyScriptableObject data) => _data = data;
+
+    public void Activate() => _active = _data != null;
 
     void Update()
     {
-        if (!_active.Value) return;
-        if (!IsServer) return; // Attack decisions (and the TakeDamageRpc they trigger) are server-only
+        if (!_active || _data.AttackRate <= 0f || Time.timeScale == 0f) return;
 
         _cooldown -= Time.deltaTime;
         if (_cooldown > 0f) return;
@@ -34,8 +21,8 @@ public class Toy : NetworkBehaviour
         Enemy target = FindLowestHpInRange();
         if (target == null) return;
 
-        target.TakeDamageRpc(damage);
-        _cooldown = 1f / attacksPerSecond;
+        target.TakeDamage(_data.AttackDamage);
+        _cooldown = 1f / _data.AttackRate;
     }
 
     Enemy FindLowestHpInRange()
@@ -46,7 +33,8 @@ public class Toy : NetworkBehaviour
 
         foreach (Enemy e in all)
         {
-            if (Vector3.Distance(transform.position, e.transform.position) > attackRange) continue;
+            if (e.CurrentHp <= 0f || e.HasReachedEnd()) continue;
+            if (Vector3.Distance(transform.position, e.transform.position) > _data.AttackRange) continue;
             if (e.CurrentHp < lowestHp)
             {
                 lowestHp = e.CurrentHp;
@@ -56,6 +44,4 @@ public class Toy : NetworkBehaviour
 
         return best;
     }
-
-    public int Price => price;
 }

@@ -1,81 +1,77 @@
 using System.Collections.Generic;
 using UnityEngine;
 
+public enum EnemyRoute { A, B }
+
 public class EnemyPath : MonoBehaviour
 {
-    public static EnemyPath Instance { get; private set; }
-    public List<Vector3> Waypoints { get; private set; } = new();
+    [SerializeField] Grid grid;
 
-    public Grid grid;
+    static readonly Vector3Int[] Neighbors = {
+        Vector3Int.right, Vector3Int.left, Vector3Int.up, Vector3Int.down
+    };
 
-    void Awake()
+    public List<Vector3> Build(EnemyRoute route)
     {
-        Instance = this;
-        grid = FindFirstObjectByType<Grid>();
-        BuildPath();
-    }
-
-    void BuildPath()
-    {
+        if (grid == null) grid = FindFirstObjectByType<Grid>();
         if (grid == null)
         {
-            Debug.LogError("EnemyPath: Grid reference is not assigned!");
-            return;
+            Debug.LogError("[EnemyPath] No Grid assigned.", this);
+            return new();
         }
 
-        Tile[] allTiles = FindObjectsByType<Tile>(FindObjectsSortMode.None);
-        Dictionary<Vector3Int, Tile> tileMap = new();
-        Tile startTile = null;
-
-        foreach (Tile t in allTiles)
+        var tiles = new Dictionary<Vector3Int, Tile>();
+        Tile start = null;
+        Tile end = null;
+        foreach (var tile in grid.GetComponentsInChildren<Tile>())
         {
-            if (!t.isEnemyPath) continue;
-            Vector3Int cell = grid.WorldToCell(t.transform.position);
-            tileMap[cell] = t;
-            if (t.isPathStart) startTile = t;
-        }
-
-        if (startTile == null)
-        {
-            Debug.LogError("EnemyPath: No tile with isPathStart found!");
-            return;
-        }else{
-            Debug.Log($"EnemyPath: found start tile at {startTile.transform.position}");
-        }
-
-        // BFS from start tile, only stepping onto isEnemyPath neighbors
-        // grid.WorldToCell maps world-X → cell-X, world-Z → cell-Y
-        Vector3Int[] dirs = {
-            new( 1,  0, 0),
-            new(-1,  0, 0),
-            new( 0,  1, 0),
-            new( 0, -1, 0)
-        };
-
-        var visited = new HashSet<Vector3Int>();
-        var queue = new Queue<Vector3Int>();
-
-        Vector3Int startCell = grid.WorldToCell(startTile.transform.position);
-        queue.Enqueue(startCell);
-        visited.Add(startCell);
-
-        while (queue.Count > 0)
-        {
-            Vector3Int current = queue.Dequeue();
-            Waypoints.Add(tileMap[current].transform.position + Vector3.up * 0.5f);
-
-            foreach (var dir in dirs)
+            if (!tile.isEnemyPath || tile.enemyRoute != route) continue;
+            var cell = grid.WorldToCell(tile.transform.position);
+            if (!tiles.TryAdd(cell, tile) || (tile.isPathStart && start != null) ||
+                (tile.isPathEnd && end != null))
             {
-                Vector3Int neighbor = current + dir;
-                if (!visited.Contains(neighbor) && tileMap.ContainsKey(neighbor))
-                {
-                    visited.Add(neighbor);
-                    queue.Enqueue(neighbor);
-                }
+                Debug.LogError($"[EnemyPath] Route {route} has duplicate cells or endpoint markers.", tile);
+                return new();
+            }
+
+            if (tile.isPathStart) start = tile;
+            if (tile.isPathEnd) end = tile;
+        }
+
+        if (start == null || end == null || start == end)
+        {
+            Debug.LogWarning($"[EnemyPath] Route {route} needs one start and one separate end tile.", this);
+            return new();
+        }
+
+        var first = grid.WorldToCell(start.transform.position);
+        var last = grid.WorldToCell(end.transform.position);
+        var previous = new Dictionary<Vector3Int, Vector3Int> { [first] = first };
+        var frontier = new Queue<Vector3Int>();
+        frontier.Enqueue(first);
+
+        while (frontier.Count > 0)
+        {
+            var cell = frontier.Dequeue();
+            if (cell == last)
+            {
+                var path = new List<Vector3>();
+                for (; cell != first; cell = previous[cell])
+                    path.Add(tiles[cell].transform.position + Vector3.up * 0.5f);
+                path.Add(start.transform.position + Vector3.up * 0.5f);
+                path.Reverse();
+                return path;
+            }
+
+            foreach (var direction in Neighbors)
+            {
+                var next = cell + direction;
+                if (tiles.ContainsKey(next) && previous.TryAdd(next, cell))
+                    frontier.Enqueue(next);
             }
         }
 
-        Debug.Log($"EnemyPath: built {Waypoints.Count} waypoints.");
+        Debug.LogError($"[EnemyPath] Route {route} cannot reach its end tile.", this);
+        return new();
     }
-
 }

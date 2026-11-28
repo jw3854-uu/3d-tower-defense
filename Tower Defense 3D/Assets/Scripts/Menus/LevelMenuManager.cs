@@ -1,20 +1,20 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
-using Unity.Netcode;
 
-public class LevelMenuManager : NetworkBehaviour
+public class LevelMenuManager : MonoBehaviour
 {
     [SerializeField] Button level1Button;
 
-    public override void OnNetworkSpawn()
+    void Start()
     {
-        level1Button.onClick.AddListener(() => LoadLevelRpc("Level1 New"));
-    }
-
-    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
-    void LoadLevelRpc(string sceneName, RpcParams rpcParams = default)
-    {
-        NetworkManager.Singleton.SceneManager.LoadScene(sceneName, LoadSceneMode.Single);
+        level1Button.onClick.AddListener(() =>
+        {
+            if (MainMenuController.IsTestMode ||
+                (MicCaptureManager.Instance != null && MicCaptureManager.Instance.HasPair))
+                SceneManager.LoadScene("Level1 New");
+            else
+                SceneManager.LoadScene("Menu Main");
+        });
     }
 }

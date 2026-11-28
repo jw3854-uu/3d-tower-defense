@@ -11,6 +11,7 @@ Logs/
 UserSettings/
 *.log
 *.pdf
+/策划待讨论.md
 
 # By default unity supports Blender asset imports, *.blend1 blender files do not need to be commited to version control.
 *.blend1

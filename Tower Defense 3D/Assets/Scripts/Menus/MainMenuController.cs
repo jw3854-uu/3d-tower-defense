@@ -1,68 +1,122 @@
+using System;
+using System.Linq;
 using TMPro;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
-using Unity.Netcode;
-using Unity.Netcode.Transports.UTP;
 
 public class MainMenuController : MonoBehaviour
 {
-    [Header("Buttons")]
-    [SerializeField] Button hostButton;
-    [SerializeField] Button joinButton;
-
-    // Testing
-    [Header("LAN Connection")]
-    [SerializeField] UnityTransport transport;
-    [Tooltip("Client types the host's LAN IP here (e.g. 192.168.1.42) before clicking Join.")]
-    [SerializeField] TMP_InputField hostIpInputField;
-
-    [Header("Join Code (Relay 占位，先不生效)")]
-    [SerializeField] TMP_InputField joinCodeInputField;
-
-    [Header("Status")]
+    [SerializeField] bool testMode;
+    [SerializeField] bool showCutscene = true;
+    [SerializeField] Button startButton;
+    [SerializeField] Button playerAMicButton;
+    [SerializeField] Button playerBMicButton;
     [SerializeField] TextMeshProUGUI statusText;
 
-    [Header("Next Scene")]
-    [SerializeField] string characterSelectSceneName = "Character Select";
+    string[] _devices = Array.Empty<string>();
+    string _deviceA;
+    string _deviceB;
+    bool _showingTestMode;
 
-    [Header("Session Data")]
-    [SerializeField] NetworkObject playerSessionDataPrefab;
+    public static bool IsTestMode { get; private set; }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetSessionMode() => IsTestMode = false;
 
     void Start()
     {
-        hostButton.onClick.AddListener(OnHostClicked);
-        joinButton.onClick.AddListener(OnJoinClicked);
-
-        NetworkManager.Singleton.OnClientConnectedCallback += OnClientConnected;
+        startButton.onClick.AddListener(StartGame);
+        playerAMicButton.onClick.AddListener(() => ChangeDevice(ref _deviceA));
+        playerBMicButton.onClick.AddListener(() => ChangeDevice(ref _deviceB));
+        RefreshInputOptions();
     }
 
-    void OnHostClicked()
+    void Update()
     {
-        // Listen on all network interfaces, not just localhost, so another machine on the LAN can reach it.
-        transport.ConnectionData.ServerListenAddress = "0.0.0.0";
-
-        statusText.text = "创建房间中…";
-        NetworkManager.Singleton.StartHost();
-
-        var instance = Instantiate(playerSessionDataPrefab);
-        instance.Spawn();
+        if (_showingTestMode != testMode) RefreshInputOptions();
     }
 
-    void OnJoinClicked()
+    void OnApplicationFocus(bool focused)
     {
-        // TODO: 以后接 Relay，这里改成先 JoinAllocationAsync(joinCodeInputField.text)
-        transport.ConnectionData.Address = hostIpInputField.text;
-
-        statusText.text = "连接中…";
-        NetworkManager.Singleton.StartClient();
+        if (focused && isActiveAndEnabled) RefreshInputOptions();
     }
 
-    void OnClientConnected(ulong clientId)
+    void RefreshInputOptions()
     {
-        if (!NetworkManager.Singleton.IsServer) return;
-        if (NetworkManager.Singleton.ConnectedClientsIds.Count < 2) return;
+        _showingTestMode = testMode;
+        playerAMicButton.gameObject.SetActive(!testMode);
+        playerBMicButton.gameObject.SetActive(!testMode);
 
-        // 两人都连上了，server 端发起同步场景切换
-        NetworkManager.Singleton.SceneManager.LoadScene(characterSelectSceneName, UnityEngine.SceneManagement.LoadSceneMode.Single);
+        if (testMode)
+        {
+            startButton.interactable = true;
+            statusText.text = "Test Mode\nWASD to aim · Space to start";
+            return;
+        }
+
+        RefreshDevices();
     }
+
+    void RefreshDevices()
+    {
+        _devices = Microphone.devices.Distinct().ToArray();
+        if (!_devices.Contains(_deviceA)) _deviceA = _devices.FirstOrDefault();
+        if (!_devices.Contains(_deviceB)) _deviceB = _devices.FirstOrDefault(device => device != _deviceA);
+        DrawSelection();
+    }
+
+    void ChangeDevice(ref string device)
+    {
+        RefreshDevices();
+        if (_devices.Length == 0) return;
+
+        device = _devices[(Array.IndexOf(_devices, device) + 1) % _devices.Length];
+        DrawSelection();
+    }
+
+    void DrawSelection()
+    {
+        playerAMicButton.GetComponentInChildren<TMP_Text>().text = $"A · Left / Right\n{_deviceA ?? "No microphone"}";
+        playerBMicButton.GetComponentInChildren<TMP_Text>().text = $"B · Up / Down\n{_deviceB ?? "No microphone"}";
+        startButton.interactable = _devices.Length >= 2 && _deviceA != _deviceB;
+
+        if (_devices.Length < 2)
+            statusText.text = "Connect two separate microphones, then return to this window.";
+        else if (_deviceA == _deviceB)
+            statusText.text = "Choose a different microphone for each player.";
+        else
+            statusText.text = "Click a microphone to switch devices.";
+    }
+
+    void StartGame()
+    {
+        if (testMode)
+        {
+            IsTestMode = true;
+            MicCaptureManager.Instance?.StopCapture();
+            LoadGameScene();
+            return;
+        }
+
+        RefreshDevices();
+        if (!startButton.interactable) return;
+
+        if (!VoskRecognitionManager.ModelAvailable)
+        {
+            statusText.text = $"Missing the Vosk model in StreamingAssets/{VoskRecognitionManager.ModelFolder}.";
+            return;
+        }
+
+        if (!MicCaptureManager.Instance.TryStartPair(_deviceA, _deviceB, out string error))
+        {
+            statusText.text = error;
+            return;
+        }
+
+        IsTestMode = false;
+        LoadGameScene();
+    }
+
+    void LoadGameScene() => SceneManager.LoadScene(showCutscene ? "Cutscene" : "Level1 New");
 }

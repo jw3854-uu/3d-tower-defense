@@ -1,105 +1,88 @@
+using System.Collections;
 using UnityEngine;
-using Unity.Netcode;
 
-// Combines A and B's joint contribution to a throw. A and B each continuously sync
-// their own livePitch NetworkVariable (see PlayerAManager/PlayerBManager); this class
-// reads both directly every frame to drive its own elevation angle in real time —
-// no report/commit RPC needed, the values are already synced.
-public class LaunchManager : NetworkBehaviour
+public class LaunchManager : MonoBehaviour
 {
-    [Header("References")]
-    [Tooltip("A/B's live data lives on their own managers (correct NetworkVariable ownership), read from here.")]
-    [SerializeField] PlayerAManager playerA;
-    [SerializeField] PlayerBManager playerB;
+    [SerializeField] SlotMachine slotMachine;
 
-    [Header("Elevation (driven live by A/B pitch difference)")]
-    [Tooltip("livePitch arrives as raw Hz from PitchTracker — normalized here, not at the source, so both players share one tunable vocal range.")]
-    [SerializeField] float pitchMinHz = 100f;
-    [SerializeField] float pitchMaxHz = 400f;
+    [Header("Aim")]
+    [SerializeField] float aimStep = 5f;
+    [SerializeField] float maxYawDegrees = 90f;
     [SerializeField] float maxElevationDegrees = 60f;
-    Quaternion _initialRotation;
 
     [Header("Launch")]
-    [SerializeField] float launchSpeed = 15f; // TODO: decide what (if anything) should vary this
+    [SerializeField, Min(0f)] float autoLaunchDelay = 5f;
+    [SerializeField] float launchSpeed = 15f;
 
-    GameObject _loadedToyPrefab; // set by RequestLoadToyRpc once A picks a toy and the server confirms the spend
-    GameObject toyInstance;
+    Quaternion _initialRotation;
+    float _yaw;
+    float _elevation;
+    Coroutine _cycle;
+    ToyManager _loadedToy;
 
-    // Each player's raw Hz is normalized to a 0..1 fraction of the shared vocal range
-    // before diffing, so the result is naturally bounded to [-1, 1] with no extra clamp.
-    public float CurrentPitchDiff => NormalizedPitch(playerA.livePitch.Value) - NormalizedPitch(playerB.livePitch.Value);
-    public bool BothRecording => playerA.isRecordingHeight.Value && playerB.isRecordingHeight.Value;
+    void Awake() => _initialRotation = transform.rotation;
 
-    float NormalizedPitch(float hz) => Mathf.InverseLerp(pitchMinHz, pitchMaxHz, hz);
-
-    void Awake()
+    public void StartCycle()
     {
-        _initialRotation = transform.rotation;
-        playerA = FindFirstObjectByType<PlayerAManager>();
-        playerB = FindFirstObjectByType<PlayerBManager>();
+        if (_cycle != null || !LevelManager.Instance.IsPlaying) return;
+
+        _cycle = StartCoroutine(SpinAndLaunch());
     }
 
-    void Update()
+    IEnumerator SpinAndLaunch()
     {
-        // Runs identically on every machine — CurrentPitchDiff is already synced,
-        // so this needs no networking of its own, just a local read every frame.
-        float elevation = CurrentPitchDiff * maxElevationDegrees;
-        transform.rotation = Quaternion.AngleAxis(playerB.aimYaw.Value, Vector3.up) * _initialRotation * Quaternion.Euler(-elevation, 0f, 0f);
+        yield return new WaitForSeconds(slotMachine.SpinDuration);
+
+        var result = slotMachine.ResolveToy();
+        if (result != null && TryLoadToy(result))
+        {
+            yield return new WaitForSeconds(autoLaunchDelay);
+            if (_loadedToy != null)
+            {
+                _loadedToy.Launch(transform.forward * launchSpeed);
+                _loadedToy = null;
+            }
+        }
+
+        _cycle = null;
     }
 
-    // Called by PlayerAManager once local voice recognition matches a toy.
-    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
-    public void RequestLoadToyRpc(string typeName, RpcParams rpcParams = default)
+    public void AdjustHorizontal(int direction)
     {
-        ulong senderId = rpcParams.Receive.SenderClientId;
-        if (PlayerSessionData.Instance.playerASlotOwner.Value != senderId) return; // only A can load a toy
+        if (_loadedToy == null || !LevelManager.Instance.IsAlive(EnemyRoute.A)) return;
 
-        var toyData = ToyCatalog.Instance?.FindByTypeName(typeName);
-        if (toyData == null)
-        {
-            Debug.Log($"[LaunchManager] No catalog entry for \"{typeName}\".");
-            return;
-        }
-        if (!LevelManager.Instance.SpendMoney(toyData.Cost))
-        {
-            Debug.Log($"[LaunchManager] Cannot afford {typeName} (costs {toyData.Cost}).");
-            return;
-        }
-
-        _loadedToyPrefab = toyData.TowerPrefab.prefab;
-        Debug.Log($"[LaunchManager] Loaded {typeName}, ready to launch.");
-        toyInstance = Instantiate(_loadedToyPrefab, transform.position, transform.rotation);
-        toyInstance.GetComponent<NetworkObject>().Spawn(destroyWithScene: true);
+        _yaw = Mathf.Clamp(_yaw + direction * aimStep, -maxYawDegrees, maxYawDegrees);
+        UpdateAim();
     }
 
-    // Called by PlayerBManager when B presses Space to throw.
-    [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
-    public void RequestLaunchRpc(RpcParams rpcParams = default)
+    public void AdjustVertical(int direction)
     {
-        ulong senderId = rpcParams.Receive.SenderClientId;
-        if (PlayerSessionData.Instance.playerBSlotOwner.Value != senderId) return; // only B can pull the trigger
+        if (_loadedToy == null || !LevelManager.Instance.IsAlive(EnemyRoute.B)) return;
 
-        Launch();
-        playerA.isRecordingHeight.Value = false;
-        playerB.isRecordingHeight.Value = false;
+        _elevation = Mathf.Clamp(_elevation + direction * aimStep, -maxElevationDegrees, maxElevationDegrees);
+        UpdateAim();
     }
 
-    void Launch()
+    void UpdateAim()
     {
-        if (_loadedToyPrefab == null)
+        transform.rotation = Quaternion.AngleAxis(_yaw, Vector3.up) * _initialRotation *
+                             Quaternion.Euler(-_elevation, 0f, 0f);
+        _loadedToy.transform.rotation = transform.rotation;
+    }
+
+    bool TryLoadToy(ToyScriptableObject data)
+    {
+        if (data == null || data.TowerPrefab.prefab == null ||
+            !data.TowerPrefab.prefab.TryGetComponent<ToyManager>(out var toy) ||
+            !toy.TryGetComponent<Toy>(out _))
         {
-            Debug.Log($"[LaunchManager] Would launch at speed {launchSpeed:F1} along current elevation, but no toy is loaded yet.");
-            return;
+            Debug.LogError("[LaunchManager] Assign a toy prefab with both Toy and ToyManager to the slot machine.", this);
+            return false;
         }
 
-        Rigidbody rb = toyInstance?.GetComponent<Rigidbody>();
-        if (rb != null)
-        {
-            rb.isKinematic = false;
-            rb.linearVelocity = transform.forward * launchSpeed; // transform already reflects live elevation + B's yaw
-        }
-
-        Debug.Log($"[LaunchManager] Launched {_loadedToyPrefab.name} at speed {launchSpeed:F1}");
-        _loadedToyPrefab = null;
+        _loadedToy = Instantiate(toy, transform.position, transform.rotation);
+        _loadedToy.GetComponent<Toy>().Initialize(data);
+        _loadedToy.Hold();
+        return true;
     }
 }

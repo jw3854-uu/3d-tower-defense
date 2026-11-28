@@ -1,17 +1,16 @@
+using System;
 using UnityEngine;
 
 public class MicCaptureManager : MonoBehaviour
 {
     public static MicCaptureManager Instance { get; private set; }
 
-    [Header("Microphone")]
     [SerializeField] int sampleRate = 16000;
-    [Tooltip("Length of the circular recording buffer, in seconds.")]
     [SerializeField] int bufferLengthSec = 30;
 
-    public AudioClip Clip { get; private set; }
-    public string Device { get; private set; }
-    public int SampleRate => sampleRate;
+    public Input PlayerA { get; private set; }
+    public Input PlayerB { get; private set; }
+    public bool HasPair => PlayerA != null && PlayerB != null;
 
     void Awake()
     {
@@ -20,48 +19,106 @@ public class MicCaptureManager : MonoBehaviour
             Destroy(gameObject);
             return;
         }
+
         Instance = this;
         DontDestroyOnLoad(gameObject);
+    }
 
-        Device = Microphone.devices.Length > 0 ? Microphone.devices[0] : null;
-        Clip = Microphone.Start(Device, true, bufferLengthSec, sampleRate);
+    public bool TryStartPair(string deviceA, string deviceB, out string error)
+    {
+        if (string.IsNullOrWhiteSpace(deviceA) || string.IsNullOrWhiteSpace(deviceB) || deviceA == deviceB)
+        {
+            error = "Choose two different microphones.";
+            return false;
+        }
+
+        StopCapture();
+        try
+        {
+            PlayerA = StartInput(deviceA);
+            PlayerB = StartInput(deviceB);
+            error = null;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            StopCapture();
+            error = ex.Message;
+            return false;
+        }
+    }
+
+    Input StartInput(string device)
+    {
+        var clip = Microphone.Start(device, true, bufferLengthSec, sampleRate);
+        if (clip == null)
+            throw new InvalidOperationException($"Could not start {device}. Check its connection and microphone permission.");
+
+        return new Input(device, clip);
+    }
+
+    public void StopCapture()
+    {
+        PlayerA?.Dispose();
+        PlayerB?.Dispose();
+        PlayerA = null;
+        PlayerB = null;
     }
 
     void OnDestroy()
     {
-        if (Instance == this && Device != null && Microphone.IsRecording(Device))
-            Microphone.End(Device);
+        if (Instance != this) return;
+
+        StopCapture();
+        Instance = null;
     }
 
-    public int GetPosition() => Microphone.GetPosition(Device);
-
-    // Returns samples recorded between startPos and the current mic position, handling ring-buffer wraparound.
-    public float[] GetSamplesSince(int startPos)
+    public sealed class Input : IDisposable
     {
-        int currentPos = GetPosition();
-        int total = Clip.samples;
-        int length = currentPos - startPos;
-        if (length < 0) length += total;
-        if (length <= 0) return System.Array.Empty<float>();
+        public string Device { get; }
+        public AudioClip Clip { get; }
+        public int SampleRate => Clip.frequency;
+        public int Position => Mathf.Max(0, Microphone.GetPosition(Device));
 
-        var samples = new float[length];
+        float[] _interleaved;
 
-        if (startPos + length <= total)
+        public Input(string device, AudioClip clip)
         {
-            Clip.GetData(samples, startPos);
-        }
-        else
-        {
-            int firstPart = total - startPos;
-            var head = new float[firstPart];
-            Clip.GetData(head, startPos);
-            System.Array.Copy(head, samples, firstPart);
-
-            var tail = new float[length - firstPart];
-            Clip.GetData(tail, 0);
-            System.Array.Copy(tail, 0, samples, firstPart, tail.Length);
+            Device = device;
+            Clip = clip;
         }
 
-        return samples;
+        public int SamplesSince(int position)
+        {
+            int length = Position - position;
+            return length < 0 ? length + Clip.samples : length;
+        }
+
+        public bool ReadMono(float[] samples, int position)
+        {
+            if (Clip.channels == 1) return Clip.GetData(samples, position);
+
+            int size = samples.Length * Clip.channels;
+            if (_interleaved == null || _interleaved.Length != size)
+                _interleaved = new float[size];
+
+            if (!Clip.GetData(_interleaved, position)) return false;
+
+            for (int i = 0; i < samples.Length; i++)
+            {
+                float sum = 0f;
+                for (int channel = 0; channel < Clip.channels; channel++)
+                    sum += _interleaved[i * Clip.channels + channel];
+
+                samples[i] = sum / Clip.channels;
+            }
+            return true;
+        }
+
+        public void Dispose()
+        {
+            Microphone.End(Device);
+            UnityEngine.Object.Destroy(Clip);
+        }
     }
 }

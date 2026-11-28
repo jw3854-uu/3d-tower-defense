@@ -1,105 +1,128 @@
 using System;
-using System.Linq;
+using System.IO;
 using UnityEngine;
 using Vosk;
 
 public class VoskRecognitionManager : MonoBehaviour
 {
-    public static VoskRecognitionManager Instance { get; private set; }
+    public const string ModelFolder = "vosk-model-small-en-us-0.15";
+    static string ModelPath => Path.Combine(Application.streamingAssetsPath, ModelFolder);
+    public static bool ModelAvailable => File.Exists(Path.Combine(ModelPath, "am", "final.mdl"));
 
-    [Header("Model")]
-    [Tooltip("Path relative to StreamingAssets, e.g. 'vosk-model-small-en-us-0.15'")]
-    [SerializeField] string modelPath = "vosk-model-small-en-us-0.15";
+    // Keep the opposite directions as alternatives so Vosk can distinguish them
+    // from the allowed words. Both players can start the machine.
+    const string CommandGrammar = "[\"start\",\"left\",\"right\",\"up\",\"down\",\"[unk]\"]";
 
-    [Header("Grammar")]
-    [Tooltip("Used only to constrain Vosk's recognition vocabulary. Toy matching itself happens in ToyCatalog.")]
-    [SerializeField] ToyCatalog catalog;
+    Model _model;
+    CommandInput _aimA;
+    CommandInput _aimB;
+    LaunchManager _launcher;
+    bool _paused;
 
-    Model _model; 
-    string _grammar;
-    int _listenStartPos;
-    bool _isListening;
-
-    public event Action<string> OnTranscribed;
-
-    void Awake()
+    [Serializable]
+    class RecognitionResult
     {
-        if (Instance != null && Instance != this)
+        public string text;
+    }
+
+    public void Initialize(MicCaptureManager microphones, LaunchManager launcher)
+    {
+        _launcher = launcher;
+
+        try
         {
-            Destroy(gameObject);
-            return;
+            Vosk.Vosk.SetLogLevel(-1);
+            _model = new Model(ModelPath);
+            _aimA = new CommandInput(_model, microphones.PlayerA);
+            _aimB = new CommandInput(_model, microphones.PlayerB);
         }
-        Instance = this;
-        DontDestroyOnLoad(gameObject);
-
-        Vosk.Vosk.SetLogLevel(0);
-        string fullPath = System.IO.Path.Combine(Application.streamingAssetsPath, modelPath);
-        Debug.Log($"[Vosk] Loading model from: {fullPath}");
-        _model = new Model(fullPath);
-        Debug.Log("[Vosk] Model loaded OK");
-
-        _grammar = BuildGrammar();
-    }
-
-    void OnDestroy()
-    {
-        if (Instance == this)
-            _model?.Dispose();
-    }
-
-    public void BeginListening()
-    {
-        if (_isListening) return;
-        _listenStartPos = MicCaptureManager.Instance.GetPosition();
-        _isListening = true;
-    }
-
-    public void EndListeningAndRecognize()
-    {
-        if (!_isListening) return;
-        _isListening = false;
-
-        float[] samples = MicCaptureManager.Instance.GetSamplesSince(_listenStartPos);
-        if (samples.Length == 0)
+        catch (Exception ex)
         {
-            Debug.LogWarning("[Vosk] Nothing recorded.");
-            return;
+            ReleaseModel();
+            Debug.LogError($"[Vosk] Could not start the game recognizers: {ex.Message}", this);
         }
+    }
 
-        short[] pcm = new short[samples.Length];
+    void Update()
+    {
+        if (_model == null) return;
+
+        bool paused = !LevelManager.Instance.IsPlaying;
+        if (paused != _paused)
+        {
+            _paused = paused;
+            _aimA.Reset();
+            _aimB.Reset();
+        }
+        if (paused) return;
+
+        if (LevelManager.Instance.IsAlive(EnemyRoute.A))
+            _aimA.Poll("left", "right", _launcher.AdjustHorizontal, _launcher.StartCycle);
+        if (LevelManager.Instance.IsAlive(EnemyRoute.B))
+            _aimB.Poll("down", "up", _launcher.AdjustVertical, _launcher.StartCycle);
+    }
+
+    void OnDestroy() => ReleaseModel();
+
+    void ReleaseModel()
+    {
+        _aimA?.Dispose();
+        _aimB?.Dispose();
+        _model?.Dispose();
+        _aimA = null;
+        _aimB = null;
+        _model = null;
+    }
+
+    static void ConvertToPcm(float[] samples, short[] pcm)
+    {
         for (int i = 0; i < samples.Length; i++)
-            pcm[i] = (short)(Mathf.Clamp(samples[i], -1f, 1f) * 32767f);
-
-        var recognizer = new VoskRecognizer(_model, MicCaptureManager.Instance.SampleRate, _grammar);
-        recognizer.AcceptWaveform(pcm, pcm.Length);
-        string json = recognizer.FinalResult();
-        recognizer.Dispose();
-
-        string text = ParseText(json);
-        if (text != null)
-            OnTranscribed?.Invoke(text);
+            pcm[i] = (short)(Mathf.Clamp(samples[i], -1f, 1f) * short.MaxValue);
     }
 
-    string BuildGrammar()
-    {
-        if (catalog == null) return null; // open-vocabulary recognition if no catalog assigned
+    static string ParseText(string json) => JsonUtility.FromJson<RecognitionResult>(json)?.text;
 
-        var words = catalog.GetAllTriggerWords().Distinct().Select(w => $"\"{w}\"").ToList();
-        words.Add("\"[unk]\"");
-        return "[" + string.Join(", ", words) + "]";
-    }
-
-    static string ParseText(string json)
+    sealed class CommandInput : IDisposable
     {
-        int idx = json.IndexOf("\"text\"", StringComparison.Ordinal);
-        if (idx < 0) return null;
-        int colon = json.IndexOf(':', idx);
-        if (colon < 0) return null;
-        int qStart = json.IndexOf('"', colon + 1);
-        if (qStart < 0) return null;
-        int qEnd = json.IndexOf('"', qStart + 1);
-        if (qEnd < 0) return null;
-        string text = json.Substring(qStart + 1, qEnd - qStart - 1).Trim();
-        return text.Length > 0 ? text : null;
+        const int ChunkSize = 1024;
+        readonly float[] _samples = new float[ChunkSize];
+        readonly short[] _pcm = new short[ChunkSize];
+        readonly MicCaptureManager.Input _input;
+        readonly VoskRecognizer _recognizer;
+        int _position;
+
+        public CommandInput(Model model, MicCaptureManager.Input input)
+        {
+            _input = input;
+            _recognizer = new VoskRecognizer(model, input.SampleRate, CommandGrammar);
+            _position = input.Position;
+        }
+
+        public void Poll(string negative, string positive, Action<int> adjust, Action start)
+        {
+            int available = _input.SamplesSince(_position);
+            while (available >= ChunkSize)
+            {
+                if (!_input.ReadMono(_samples, _position)) return;
+
+                _position = (_position + ChunkSize) % _input.Clip.samples;
+                available -= ChunkSize;
+                ConvertToPcm(_samples, _pcm);
+                if (!_recognizer.AcceptWaveform(_pcm, ChunkSize)) continue;
+
+                string word = ParseText(_recognizer.Result());
+                if (word == "start") start();
+                else if (word == negative) adjust(-1);
+                else if (word == positive) adjust(1);
+            }
+        }
+
+        public void Reset()
+        {
+            _recognizer.Reset();
+            _position = _input.Position;
+        }
+
+        public void Dispose() => _recognizer.Dispose();
     }
 }

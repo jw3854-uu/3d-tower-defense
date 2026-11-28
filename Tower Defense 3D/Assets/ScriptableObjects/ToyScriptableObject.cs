@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 [System.Serializable]
@@ -15,11 +14,8 @@ public class ToyScriptableObject : ScriptableObject
     [SerializeField] int maxHealth;
 
     [Header("As Tower")]
-    [Tooltip("Spawned by LaunchManager when A summons this type and B throws it — carries Toy + ToyManager.")]
+    [Tooltip("Loaded by LaunchManager after the slot machine selects this toy.")]
     [SerializeField] ToyPrefab towerPrefab;
-    [SerializeField] string[] spawnTriggerWords;
-    [SerializeField] string[] shootingTriggerWords;
-    [SerializeField] int cost;
     [SerializeField] float attackRange;
     [SerializeField] float attackRate;
     [SerializeField] int attackDamage;
@@ -28,7 +24,6 @@ public class ToyScriptableObject : ScriptableObject
     [Tooltip("Spawned by EnemyManager for waves — carries Enemy.")]
     [SerializeField] GameObject enemyPrefab;
     [SerializeField] float speed;
-    [SerializeField] int killReward;
     [Range(0f, 1f)]
     [SerializeField] float armor; // fraction: 0 = no reduction, 0.5 = 50%
 
@@ -37,14 +32,10 @@ public class ToyScriptableObject : ScriptableObject
     public ToyPrefab TowerPrefab => towerPrefab;
     public GameObject EnemyPrefab => enemyPrefab;
 
-    public IReadOnlyList<string> SpawnTriggerWords => spawnTriggerWords;
-    public IReadOnlyList<string> ShootingTriggerWords => shootingTriggerWords;
-    public int Cost => cost;
     public float AttackRange => attackRange;
     public float AttackRate => attackRate;
     public int AttackDamage => attackDamage;
 
     public float Speed => speed;
-    public int KillReward => killReward;
     public float Armor => armor;
 }

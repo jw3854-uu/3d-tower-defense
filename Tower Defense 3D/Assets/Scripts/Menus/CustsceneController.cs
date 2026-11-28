@@ -1,9 +1,7 @@
 using System.IO;
 using UnityEngine;
-using UnityEngine.Video;
-using Unity.Netcode;
 using UnityEngine.SceneManagement;
-using Unity.Collections;
+using UnityEngine.Video;
 
 public class CustsceneController : MonoBehaviour
 {
@@ -11,37 +9,28 @@ public class CustsceneController : MonoBehaviour
 
     void Start()
     {
-        var data = PlayerSessionData.Instance;
-        string name = data.pendingCutsceneName.Value.ToString();
-        if (!string.IsNullOrEmpty(name))
+        string path = Path.Combine(Application.streamingAssetsPath, "Intro.mp4");
+        if (!File.Exists(path))
         {
-            PlayVideo(name);
+            LoadLevel();
+            return;
         }
-        else
-        {
-            data.pendingCutsceneName.OnValueChanged += OnCutsceneNameReceived;
-        }
-    }
 
-void OnCutsceneNameReceived(FixedString32Bytes oldVal, FixedString32Bytes newVal)
-{
-    PlayerSessionData.Instance.pendingCutsceneName.OnValueChanged -= OnCutsceneNameReceived;
-    PlayVideo(newVal.ToString());
-}
-
-
-    public void PlayVideo(string videoName)
-    {
-        string videoPath = Path.Combine(Application.streamingAssetsPath, videoName);
-        videoPlayer.url = videoPath;
-        videoPlayer.loopPointReached += HandleFinished;
+        videoPlayer.url = path;
+        videoPlayer.isLooping = false;
+        videoPlayer.loopPointReached += OnVideoFinished;
+        videoPlayer.errorReceived += OnVideoError;
         videoPlayer.Play();
     }
 
-    void HandleFinished(VideoPlayer source)
+    void OnDestroy()
     {
-        videoPlayer.loopPointReached -= HandleFinished;
-        // 播放结束，进入游戏
-        NetworkManager.Singleton.SceneManager.LoadScene("Level1 New", UnityEngine.SceneManagement.LoadSceneMode.Single);
+        videoPlayer.loopPointReached -= OnVideoFinished;
+        videoPlayer.errorReceived -= OnVideoError;
     }
+
+    void OnVideoFinished(VideoPlayer source) => LoadLevel();
+    void OnVideoError(VideoPlayer source, string message) => LoadLevel();
+
+    void LoadLevel() => SceneManager.LoadScene("Level1 New");
 }

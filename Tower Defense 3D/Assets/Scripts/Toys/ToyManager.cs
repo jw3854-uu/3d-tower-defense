@@ -1,8 +1,7 @@
 using System.Collections;
 using UnityEngine;
-using Unity.Netcode;
 
-public class ToyManager : NetworkBehaviour
+public class ToyManager : MonoBehaviour
 {
     public Grid grid;
     public LayerMask floorMask;
@@ -16,18 +15,14 @@ public class ToyManager : NetworkBehaviour
         _rb = GetComponent<Rigidbody>();
     }
 
-    public override void OnNetworkSpawn()
+    public void Hold() => _rb.isKinematic = true;
+
+    public void Launch(Vector3 velocity)
     {
         grid = FindAnyObjectByType<Grid>();
-
-        // Only the server simulates flight physics; clients stay kinematic and just
-        // display whatever position NetworkTransform replicates to them.
-        _rb.isKinematic = !IsServer;
-
-        if (IsServer)
-        {
-            StartCoroutine(CheckLandingAfterDelay());
-        }
+        _rb.isKinematic = false;
+        _rb.linearVelocity = velocity;
+        StartCoroutine(CheckLandingAfterDelay());
     }
 
     IEnumerator CheckLandingAfterDelay()
@@ -37,7 +32,7 @@ public class ToyManager : NetworkBehaviour
         if (!Physics.Raycast(transform.position + Vector3.up * 0.5f, Vector3.down, out RaycastHit hit, 5f, floorMask))
         {
             Debug.Log($"[ToyManager] Toy destroyed: no floor detected after 3s");
-            NetworkObject.Despawn();
+            Destroy(gameObject);
             yield break;
         }
 
@@ -63,7 +58,7 @@ public class ToyManager : NetworkBehaviour
         {
             Debug.Log($"[ToyManager] Toy destroyed: tile not valid at landing position");
             // TODO: destroy with explosion effect
-            NetworkObject.Despawn();
+            Destroy(gameObject);
         }
     }
 }

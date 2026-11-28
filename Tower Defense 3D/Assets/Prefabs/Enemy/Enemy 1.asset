@@ -16,13 +16,9 @@ MonoBehaviour:
   maxHealth: 100
   towerPrefab:
     prefab: {fileID: 0}
-  spawnTriggerWords: []
-  shootingTriggerWords: []
-  cost: 0
   attackRange: 0
   attackRate: 0
   attackDamage: 0
   enemyPrefab: {fileID: 6186660988083855759, guid: 6ad80e665ed71f9488abf7e0695766aa, type: 3}
   speed: 0.5
-  killReward: 10
   armor: 0

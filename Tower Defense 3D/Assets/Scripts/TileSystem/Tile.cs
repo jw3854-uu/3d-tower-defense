@@ -7,6 +7,7 @@ public class Tile : MonoBehaviour
     public bool isWalkableB;      // B player walking area
     public bool isBuildable;      // available positions for toys
     public bool isEnemyPath;
+    public EnemyRoute enemyRoute;
     public bool isPathStart;
     public bool isPathEnd;
     public bool isOccupied;

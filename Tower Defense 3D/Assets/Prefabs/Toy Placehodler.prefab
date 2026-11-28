@@ -200,7 +200,6 @@ MonoBehaviour:
   damage: 20
   attacksPerSecond: 1
   attackRange: 3
-  price: 50
 --- !u!1 &6499551635320812322
 GameObject:
   m_ObjectHideFlags: 0
