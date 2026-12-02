@@ -1,12 +1,45 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
+--- !u!1 &350190206390868207
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 110000000000000002}
+  - component: {fileID: 5988795766494407329}
+  m_Layer: 0
+  m_Name: Fast Enemy
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &110000000000000002
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 350190206390868207}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 110000000000000001}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &584704833642210750
 PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Modification:
     serializedVersion: 3
-    m_TransformParent: {fileID: 0}
+    m_TransformParent: {fileID: 110000000000000002}
     m_Modifications:
     - target: {fileID: -8679921383154817045, guid: e6fe2e37816f1b243abf5f6aa653b4b0, type: 3}
       propertyPath: m_LocalScale.x
@@ -22,15 +55,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: e6fe2e37816f1b243abf5f6aa653b4b0, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -2.95
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: e6fe2e37816f1b243abf5f6aa653b4b0, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -11.9
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: e6fe2e37816f1b243abf5f6aa653b4b0, type: 3}
       propertyPath: m_LocalPosition.z
-      value: -5.75
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: e6fe2e37816f1b243abf5f6aa653b4b0, type: 3}
       propertyPath: m_LocalRotation.w
@@ -66,25 +99,16 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: e6fe2e37816f1b243abf5f6aa653b4b0, type: 3}
       propertyPath: m_Name
-      value: Fast Enemy
+      value: Model
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents:
-    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: e6fe2e37816f1b243abf5f6aa653b4b0, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 5666651104066416455}
-    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: e6fe2e37816f1b243abf5f6aa653b4b0, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 5988795766494407329}
-    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: e6fe2e37816f1b243abf5f6aa653b4b0, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: -1925177827156862124}
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: e6fe2e37816f1b243abf5f6aa653b4b0, type: 3}
---- !u!1 &350190206390868207 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: e6fe2e37816f1b243abf5f6aa653b4b0, type: 3}
+--- !u!4 &110000000000000001 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: e6fe2e37816f1b243abf5f6aa653b4b0, type: 3}
   m_PrefabInstance: {fileID: 584704833642210750}
   m_PrefabAsset: {fileID: 0}
 --- !u!114 &5988795766494407329
@@ -102,8 +126,6 @@ MonoBehaviour:
   ShowTopMostFoldoutHeaderGroup: 1
   maxHp: 60
   enemyOffset: 1
-  speed: 1
-  armor: 0
-  barWidth: 1
-  barHeight: 0.12
-  barYOffset: 6.5
+  barWidth: 0.2
+  barHeight: 0.024
+  barYOffset: 1.3

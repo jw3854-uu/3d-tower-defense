@@ -10,15 +10,26 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8e68346309d17c04ab26aabf9b3faf6d, type: 3}
-  m_Name: Fast Enemy Data
+  m_Name: Area and Fast
   m_EditorClassIdentifier: Assembly-CSharp::ToyScriptableObject
-  typeName: Fast
+  typeName: Area Tower
   maxHealth: 70
   towerPrefab:
-    prefab: {fileID: 0}
-  attackRange: 0
-  attackRate: 0
-  attackDamage: 0
+    prefab: {fileID: 760153641204017756, guid: 5d171b9715b02984cb90cd21a3abf82e, type: 3}
+  attackType: 1
+  attackRange: 3
+  attackInterval: 1.4
+  attackDamage: 20
+  deployDelay: 0.5
+  areaRadiusInCells: 2
+  slowRate: 0.2
+  slowDuration: 3
   enemyPrefab: {fileID: 350190206390868207, guid: 02706f4bb1ac8cd43bcdb8238eba4de4, type: 3}
   speed: 0.825
   armor: 0
+  breachHitDelay: 0.7
+  appliesTowerDebuff: 0
+  towerDebuffRange: 0
+  towerDebuffCooldown: 0
+  towerDebuffDuration: 0
+  towerDebuffRate: 0.5

@@ -10,15 +10,26 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8e68346309d17c04ab26aabf9b3faf6d, type: 3}
-  m_Name: Special Enemy Data
+  m_Name: Slow and Special
   m_EditorClassIdentifier: Assembly-CSharp::ToyScriptableObject
-  typeName: Special
+  typeName: Slow Tower
   maxHealth: 130
   towerPrefab:
-    prefab: {fileID: 0}
-  attackRange: 0
-  attackRate: 0
-  attackDamage: 0
+    prefab: {fileID: 8936766727913691151, guid: ae4c1814961c49498325eb48dcc6b8bf, type: 3}
+  attackType: 2
+  attackRange: 3
+  attackInterval: 1.1
+  attackDamage: 15
+  deployDelay: 0.5
+  areaRadiusInCells: 2
+  slowRate: 0.2
+  slowDuration: 3
   enemyPrefab: {fileID: 1741207621142519305, guid: 3578bfd450546054084f3b344ec2a2a3, type: 3}
   speed: 0.425
   armor: 0
+  breachHitDelay: 0.7
+  appliesTowerDebuff: 1
+  towerDebuffRange: 0
+  towerDebuffCooldown: 0
+  towerDebuffDuration: 0
+  towerDebuffRate: 0.5

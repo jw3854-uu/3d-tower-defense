@@ -18,6 +18,7 @@ public class VoskRecognitionManager : MonoBehaviour
     CommandInput _aimB;
     LaunchManager _launcher;
     bool _paused;
+    bool _acceptedInput;
 
     [Serializable]
     class RecognitionResult
@@ -47,19 +48,36 @@ public class VoskRecognitionManager : MonoBehaviour
     {
         if (_model == null) return;
 
-        bool paused = !LevelManager.Instance.IsPlaying;
-        if (paused != _paused)
+        var level = LevelManager.Instance;
+        bool paused = !level.IsPlaying;
+        bool clearBufferedAudio = level.CanAcceptInput && !_acceptedInput;
+        if (paused != _paused || clearBufferedAudio)
         {
-            _paused = paused;
             _aimA.Reset();
             _aimB.Reset();
         }
+        _paused = paused;
+        _acceptedInput = level.CanAcceptInput;
         if (paused) return;
 
-        if (LevelManager.Instance.IsAlive(EnemyRoute.A))
-            _aimA.Poll("left", "right", _launcher.AdjustHorizontal, _launcher.StartCycle);
-        if (LevelManager.Instance.IsAlive(EnemyRoute.B))
-            _aimB.Poll("down", "up", _launcher.AdjustVertical, _launcher.StartCycle);
+        _aimA.Poll(word => HandleInput(EnemyRoute.A, word));
+        _aimB.Poll(word => HandleInput(EnemyRoute.B, word));
+    }
+
+    void HandleInput(EnemyRoute player, string word)
+    {
+        if (word != "start" && word != "left" && word != "right" && word != "up" && word != "down")
+            return;
+
+        var level = LevelManager.Instance;
+        level.ShowRecognizedInput(player, word);
+        if (!level.CanAcceptInput || !level.IsAlive(player)) return;
+
+        if (word == "start") _launcher.StartCycle();
+        else if (player == EnemyRoute.A && word == "left") _launcher.AdjustHorizontal(-1);
+        else if (player == EnemyRoute.A && word == "right") _launcher.AdjustHorizontal(1);
+        else if (player == EnemyRoute.B && word == "down") _launcher.AdjustVertical(-1);
+        else if (player == EnemyRoute.B && word == "up") _launcher.AdjustVertical(1);
     }
 
     void OnDestroy() => ReleaseModel();
@@ -98,7 +116,7 @@ public class VoskRecognitionManager : MonoBehaviour
             _position = input.Position;
         }
 
-        public void Poll(string negative, string positive, Action<int> adjust, Action start)
+        public void Poll(Action<string> recognized)
         {
             int available = _input.SamplesSince(_position);
             while (available >= ChunkSize)
@@ -110,10 +128,7 @@ public class VoskRecognitionManager : MonoBehaviour
                 ConvertToPcm(_samples, _pcm);
                 if (!_recognizer.AcceptWaveform(_pcm, ChunkSize)) continue;
 
-                string word = ParseText(_recognizer.Result());
-                if (word == "start") start();
-                else if (word == negative) adjust(-1);
-                else if (word == positive) adjust(1);
+                recognized(ParseText(_recognizer.Result()));
             }
         }
 

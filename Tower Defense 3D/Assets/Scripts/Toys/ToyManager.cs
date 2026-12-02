@@ -5,60 +5,121 @@ public class ToyManager : MonoBehaviour
 {
     public Grid grid;
     public LayerMask floorMask;
+    [SerializeField, Min(0)] int occupiedTileSearchRadius = 2;
+    [SerializeField, Min(0f)] float landingOffset;
+    [SerializeField, Min(0.1f)] float flightTimeout = 3f;
 
-    Vector3 _basePrefabPosition;
-    Rigidbody _rb;
+    Rigidbody _body;
+    Collider _collider;
+    Tile _occupiedTile;
+    float _floorHeight;
+    bool _inFlight;
 
     void Awake()
     {
-        _basePrefabPosition = transform.localPosition;
-        _rb = GetComponent<Rigidbody>();
+        _body = GetComponent<Rigidbody>();
+        _collider = GetComponent<Collider>();
+        foreach (var collider in GetComponentsInChildren<Collider>())
+            if (collider != _collider) collider.enabled = false;
     }
 
-    public void Hold() => _rb.isKinematic = true;
+    public void Hold()
+    {
+        _body.isKinematic = true;
+        _collider.enabled = false;
+    }
 
     public void Launch(Vector3 velocity)
     {
         grid = FindAnyObjectByType<Grid>();
-        _rb.isKinematic = false;
-        _rb.linearVelocity = velocity;
-        StartCoroutine(CheckLandingAfterDelay());
+        _collider.enabled = true;
+        _body.isKinematic = false;
+        _body.linearVelocity = velocity;
+        _inFlight = true;
+        StartCoroutine(WaitForLanding());
     }
 
-    IEnumerator CheckLandingAfterDelay()
+    void OnCollisionEnter(Collision collision)
     {
-        yield return new WaitForSeconds(3f);
+        if (!_inFlight) return;
 
-        if (!Physics.Raycast(transform.position + Vector3.up * 0.5f, Vector3.down, out RaycastHit hit, 5f, floorMask))
+        var otherTower = collision.collider.GetComponentInParent<ToyManager>();
+        bool isFloor = (floorMask.value & (1 << collision.gameObject.layer)) != 0;
+        if (!isFloor && (otherTower == null || otherTower._occupiedTile == null)) return;
+
+        Tile tile = isFloor ? collision.collider.GetComponentInParent<Tile>() : otherTower._occupiedTile;
+        foreach (var contact in collision.contacts)
         {
-            Debug.Log($"[ToyManager] Toy destroyed: no floor detected after 3s");
-            Destroy(gameObject);
-            yield break;
+            if (contact.normal.y < 0.5f) continue;
+            FinishLanding(tile, isFloor ? contact.point.y : otherTower._floorHeight);
+            return;
         }
+    }
 
-        Tile tile = hit.collider.GetComponentInParent<Tile>();
-        Debug.Log($"[ToyManager] Checking tile: {tile?.name ?? "None"} (hit {hit.collider.name})");
-
-        if (tile != null && tile.isBuildable && !tile.isOccupied)
+    IEnumerator WaitForLanding()
+    {
+        yield return new WaitForSeconds(flightTimeout);
+        if (_inFlight)
         {
-            Debug.Log($"[ToyManager] Toy landed on buildable tile: {tile.name}");
-            Vector3Int cell = grid.WorldToCell(transform.position);
-            Vector3 cellCenter = grid.GetCellCenterWorld(cell);
-            transform.position = new Vector3(cellCenter.x, hit.point.y + _basePrefabPosition.y, cellCenter.z);
-            transform.rotation = Quaternion.identity;
-
-            tile.isOccupied = true;
-
-            _rb.isKinematic = true;
-            GetComponent<Collider>().enabled = false;
-
-            GetComponent<Toy>()?.Activate();
-        }
-        else
-        {
-            Debug.Log($"[ToyManager] Toy destroyed: tile not valid at landing position");
-            // TODO: destroy with explosion effect
+            _inFlight = false;
             Destroy(gameObject);
         }
+    }
+
+    void FinishLanding(Tile tile, float floorHeight)
+    {
+        _inFlight = false;
+        if (grid == null || tile == null || !tile.isBuildable)
+        {
+            Destroy(gameObject);
+            return;
+        }
+
+        if (tile.isOccupied) tile = FindNearbyTile(tile, ref floorHeight);
+        if (tile == null)
+        {
+            Destroy(gameObject);
+            return;
+        }
+
+        _occupiedTile = tile;
+        _floorHeight = floorHeight;
+        tile.isOccupied = true;
+
+        Vector3 center = grid.GetCellCenterWorld(grid.WorldToCell(tile.transform.position));
+        _body.isKinematic = true;
+        transform.SetPositionAndRotation(new Vector3(center.x, floorHeight + landingOffset, center.z),
+            Quaternion.identity);
+        GetComponent<Toy>()?.Activate();
+    }
+
+    Tile FindNearbyTile(Tile origin, ref float floorHeight)
+    {
+        Tile best = null;
+        int bestDistance = int.MaxValue;
+        Vector3Int originCell = grid.WorldToCell(origin.transform.position);
+
+        foreach (var candidate in grid.GetComponentsInChildren<Tile>())
+        {
+            if (!candidate.isBuildable || candidate.isOccupied) continue;
+
+            Vector3Int delta = grid.WorldToCell(candidate.transform.position) - originCell;
+            if (delta.z != 0 || Mathf.Abs(delta.x) > occupiedTileSearchRadius ||
+                Mathf.Abs(delta.y) > occupiedTileSearchRadius) continue;
+
+            int distance = delta.x * delta.x + delta.y * delta.y;
+            if (distance >= bestDistance) continue;
+
+            best = candidate;
+            bestDistance = distance;
+        }
+
+        if (best != null) floorHeight += best.transform.position.y - origin.transform.position.y;
+        return best;
+    }
+
+    void OnDestroy()
+    {
+        if (_occupiedTile != null) _occupiedTile.isOccupied = false;
     }
 }

@@ -313,6 +313,9 @@ MonoBehaviour:
   launcherSpawnPoint: {fileID: 3281930334678289100}
   enemyManager: {fileID: 6914287529148773678}
   startingHealth: 3
+  countdownTime: 3
+  firstWaveDelay: 5
+  resultUI: {fileID: 3287407744448754934}
   healthUI: {fileID: 6952073430722656294}
   gameOverPanel: {fileID: 409404545257815940}
   startOverButton: {fileID: 3267476120725490318}
@@ -2990,6 +2993,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::EnemyManager
   enemyPath: {fileID: 1404517628117234830}
   warningLeadTime: 1.5
+  waveCount: 3
+  maxConsecutiveSameType: 3
   routeWarningMaterial: {fileID: 2100000, guid: 8de8c0ce22e8c4f25900c63d114e80b0, type: 2}
   waves:
   - spawnDuration: 50

@@ -10,15 +10,26 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8e68346309d17c04ab26aabf9b3faf6d, type: 3}
-  m_Name: Enemy 1
+  m_Name: Normal
   m_EditorClassIdentifier: Assembly-CSharp::ToyScriptableObject
-  typeName: enemy 1
+  typeName: Normal Tower
   maxHealth: 100
   towerPrefab:
-    prefab: {fileID: 0}
-  attackRange: 0
-  attackRate: 0
-  attackDamage: 0
+    prefab: {fileID: 8936766727913691151, guid: 7c0c78bc00d480941966b50c0728c398, type: 3}
+  attackType: 0
+  attackRange: 3
+  attackInterval: 0.8
+  attackDamage: 28
+  deployDelay: 0.5
+  areaRadiusInCells: 2
+  slowRate: 0.2
+  slowDuration: 3
   enemyPrefab: {fileID: 6186660988083855759, guid: 6ad80e665ed71f9488abf7e0695766aa, type: 3}
   speed: 0.5
   armor: 0
+  breachHitDelay: 0.7
+  appliesTowerDebuff: 0
+  towerDebuffRange: 0
+  towerDebuffCooldown: 0
+  towerDebuffDuration: 0
+  towerDebuffRate: 0.5

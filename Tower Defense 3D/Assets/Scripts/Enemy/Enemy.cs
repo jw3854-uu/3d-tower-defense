@@ -4,7 +4,9 @@ using UnityEngine.UI;
 
 public class Enemy : MonoBehaviour
 {
-    [Header("Stats")]
+    static readonly List<Enemy> Active = new();
+    public static IReadOnlyList<Enemy> ActiveEnemies => Active;
+
     ToyScriptableObject _data;
     EnemyRoute _route;
     [SerializeField] float enemyOffset = 0f;
@@ -18,6 +20,22 @@ public class Enemy : MonoBehaviour
 
     List<Vector3> _waypoints;
     int _index;
+    float[] _remainingDistance;
+    float _slowUntil;
+    float _slowRate;
+    float _breachAt;
+    bool _breaching;
+
+    public bool IsTargetable => CurrentHp > 0f && _waypoints != null && !HasReachedEnd();
+    public bool IsResolved { get; private set; }
+    public float DistanceToEnd => IsTargetable
+        ? Vector3.Distance(transform.position, _waypoints[_index] + Vector3.up * enemyOffset) +
+          _remainingDistance[_index]
+        : 0f;
+
+    void OnEnable() => Active.Add(this);
+    void OnDisable() => Active.Remove(this);
+
 
     Quaternion _baseRotation;
     Image _hpFill;
@@ -29,6 +47,12 @@ public class Enemy : MonoBehaviour
         _data = data;
         _route = route;
         _waypoints = waypoints;
+        _remainingDistance = new float[waypoints.Count];
+        for (int i = waypoints.Count - 2; i >= 0; i--)
+            _remainingDistance[i] = _remainingDistance[i + 1] + Vector3.Distance(waypoints[i], waypoints[i + 1]);
+
+        foreach (var collider in GetComponentsInChildren<Collider>())
+            collider.enabled = false;
         _cam = Camera.main;
         _baseRotation = transform.rotation;
         CurrentHp = data.MaxHealth;
@@ -40,7 +64,7 @@ public class Enemy : MonoBehaviour
     void BuildHealthBar()
     {
         var canvasGO = new GameObject("HealthBarCanvas");
-        canvasGO.transform.SetParent(transform);
+        canvasGO.transform.SetParent(transform, false);
         canvasGO.transform.localPosition = Vector3.zero;
 
         var canvas = canvasGO.AddComponent<Canvas>();
@@ -90,32 +114,62 @@ public class Enemy : MonoBehaviour
             _barCanvas.Rotate(0f, 180f, 0f);
         }
 
-        if (CurrentHp <= 0f || _waypoints == null || !LevelManager.Instance.IsPlaying) return;
-        if (_index >= _waypoints.Count)
+        if (CurrentHp <= 0f || _waypoints == null || IsResolved ||
+            LevelManager.Instance == null || !LevelManager.Instance.IsPlaying) return;
+
+        if (HasReachedEnd())
         {
-            LevelManager.Instance?.EnemyReachedEnd(_route);
-            Destroy(gameObject);
+            if (!_breaching)
+            {
+                _breaching = true;
+                _breachAt = Time.time + _data.BreachHitDelay;
+            }
+
+            if (Time.time >= _breachAt)
+            {
+                IsResolved = true;
+                LevelManager.Instance.EnemyReachedEnd(_route);
+                Destroy(gameObject);
+            }
             return;
         }
 
-        Vector3 target = _waypoints[_index] + Vector3.up * enemyOffset;
-        transform.position = Vector3.MoveTowards(transform.position, target, _data.Speed * Time.deltaTime);
+        float speedMultiplier = Time.time < _slowUntil ? 1f - _slowRate : 1f;
+        float travel = _data.Speed * speedMultiplier * Time.deltaTime;
+        while (_index < _waypoints.Count)
+        {
+            Vector3 target = _waypoints[_index] + Vector3.up * enemyOffset;
+            Vector3 direction = target - transform.position;
+            float distance = direction.magnitude;
+            if (distance > 0.001f)
+                transform.rotation = Quaternion.LookRotation(direction / distance) * _baseRotation;
 
-        Vector3 dir = target - transform.position;
-        if (dir.sqrMagnitude > 0.001f)
-            transform.rotation = Quaternion.LookRotation(dir.normalized) * _baseRotation;
+            transform.position = Vector3.MoveTowards(transform.position, target, travel);
+            if (travel < distance) break;
 
-        if (Vector3.Distance(transform.position, target) < 0.05f)
+            travel -= distance;
             _index++;
+        }
+    }
+
+    public void ApplyMovementSlow(float rate, float duration)
+    {
+        if (!IsTargetable || Time.time < _slowUntil || rate <= 0f || duration <= 0f) return;
+        _slowRate = Mathf.Clamp01(rate);
+        _slowUntil = Time.time + duration;
     }
 
     public void TakeDamage(float damage, bool ignoresArmor = false)
     {
-        if (CurrentHp <= 0f) return;
+        if (!IsTargetable) return;
         float effective = ignoresArmor ? damage : damage * (1f - _data.Armor);
         CurrentHp = Mathf.Max(0f, CurrentHp - Mathf.Max(0f, effective));
         RefreshBar();
-        if (CurrentHp <= 0f) Destroy(gameObject);
+        if (CurrentHp > 0f) return;
+
+        IsResolved = true;
+        gameObject.SetActive(false);
+        Destroy(gameObject);
     }
 
     void RefreshBar()
